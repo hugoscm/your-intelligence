@@ -20,7 +20,7 @@ jobs:
         with:
           go-version: '1.27.4'
           cache: false
-      - name: Build and verify ZIP
+      - name: Download the GPU guest image and build the ZIP
         run: python3 scripts/package-release.py
       - name: Smoke-test the extracted Linux launcher
         shell: bash
@@ -36,6 +36,7 @@ jobs:
           grep -Fq '<title>Your Intelligence</title>' "$check_dir/index.html"
           curl -fsSI http://127.0.0.1:8765/runtime/sdk/unkernel.wasm \
             | grep -iq '^content-type: application/wasm'
+          curl -fsSI http://127.0.0.1:8765/runtime/vk-debian.erofs >/dev/null
       - name: Publish release
         if: github.event_name == 'push'
         env:

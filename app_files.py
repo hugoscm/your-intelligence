@@ -1,8 +1,18 @@
-"""Read regular files at exact, project-relative paths."""
+"""Read project files and prepare the pinned GPU guest image."""
 
+import hashlib
 import os
 from pathlib import Path
 import stat
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
+
+
+DEBIAN_IMAGE = "runtime/vk-debian.erofs"
+DEBIAN_URL = "https://github.com/pithings/unkernel/releases/download/v0.2.0-261128-df6d726/debian.erofs"
+DEBIAN_SIZE = 77_783_040
+DEBIAN_SHA256 = "220c005af53267f26ab23afe540ca1ae8416463012f9ed1b7de2d19f0e055ab9"
+CHUNK_SIZE = 1024 * 1024
 
 
 def check_entry(path, info):
@@ -72,3 +82,34 @@ def open_regular(root, name):
 def public_assets(root):
     with open_regular(root, "launcher/assets.txt") as stream:
         return stream.read().decode("ascii").splitlines()
+
+
+def prepare_debian_image(root):
+    try:
+        with open_regular(root, DEBIAN_IMAGE) as image:
+            if os.fstat(image.fileno()).st_size == DEBIAN_SIZE:
+                digest = hashlib.sha256()
+                for chunk in iter(lambda: image.read(CHUNK_SIZE), b""):
+                    digest.update(chunk)
+                if digest.hexdigest() == DEBIAN_SHA256:
+                    return
+    except FileNotFoundError:
+        pass
+
+    target = root / DEBIAN_IMAGE
+    check_entry(target.parent, target.parent.lstat())
+    print("Downloading the 78 MB Debian image for GPU acceleration…", flush=True)
+    with TemporaryDirectory(prefix=".vk-debian-", dir=target.parent) as directory:
+        temporary = Path(directory) / target.name
+        digest = hashlib.sha256()
+        received = 0
+        with urlopen(DEBIAN_URL, timeout=30) as response, temporary.open("wb") as image:
+            for chunk in iter(lambda: response.read(CHUNK_SIZE), b""):
+                received += len(chunk)
+                if received > DEBIAN_SIZE:
+                    raise OSError("Debian image exceeds the expected size")
+                digest.update(chunk)
+                image.write(chunk)
+        if received != DEBIAN_SIZE or digest.hexdigest() != DEBIAN_SHA256:
+            raise OSError("Debian image verification failed")
+        temporary.replace(target)

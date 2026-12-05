@@ -16,7 +16,7 @@ if (not stat.S_ISREG(helper_info.st_mode)
         or getattr(helper_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
     raise SystemExit("Expected a regular app_files.py in the project root.")
 sys.path.insert(0, str(ROOT))
-from app_files import check_entry, open_regular, public_assets
+from app_files import check_entry, open_regular, prepare_debian_image, public_assets
 
 NAME = "your-intelligence"
 FILES = (
@@ -85,6 +85,7 @@ def main():
     if not go:
         raise SystemExit("Install Go or add it to PATH to build the release launchers.")
 
+    prepare_debian_image(ROOT)
     output = ROOT / "dist" / f"{NAME}.zip"
     output.parent.mkdir(exist_ok=True)
     check_entry(output.parent, output.parent.lstat())

@@ -14,7 +14,7 @@ You can run the source with Python or use the ready-to-run launcher.
 
 ### Run the source with Python
 
-Download or clone this repository and open a terminal in the folder containing `start.py`. Use this command on macOS or Linux.
+Download the source from GitHub or make a shallow clone with `git clone --depth 1 https://github.com/hugoscm/your-intelligence.git`. Open a terminal in the folder containing `start.py`. Use this command on macOS or Linux.
 
 ```sh
 python3 start.py
@@ -22,9 +22,11 @@ python3 start.py
 
 On Windows, run `py -3 start.py`. The launcher uses Python's standard library, so there are no packages to install.
 
+On first startup, Python downloads and verifies the 78 MB Debian image used for GPU acceleration. It saves the image in `runtime/` and reuses it on later runs. If the download fails, the app opens with CPU fallback.
+
 ### Run the release ZIP
 
-**[Download Your Intelligence](https://github.com/hugoscm/your-intelligence/releases/latest/download/your-intelligence.zip)** from the **Assets** section of the latest GitHub release. The public release works without a GitHub account, Git, or Python.
+**[Download Your Intelligence](https://github.com/hugoscm/your-intelligence/releases/latest/download/your-intelligence.zip)** from the **Assets** section of the latest GitHub release. The ZIP already includes the Debian image. The public release works without a GitHub account, Git, or Python.
 
 1. **Extract the whole ZIP.** Keep the `launchers` folder next to `index.html`.
 2. **Run the launcher for your computer.**

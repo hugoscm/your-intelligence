@@ -1,11 +1,13 @@
 import argparse
 import os
+import sys
 import webbrowser
+from http.client import HTTPException
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-from app_files import open_regular, public_assets
+from app_files import DEBIAN_IMAGE, open_regular, prepare_debian_image, public_assets
 
 
 class AppHandler(SimpleHTTPRequestHandler):
@@ -59,6 +61,12 @@ def main():
         parser.exit(1, f"Could not start at {url} ({error.strerror}). Try a different --port.\n")
 
     with server:
+        try:
+            prepare_debian_image(root)
+        except (OSError, HTTPException) as error:
+            assets.discard("/" + DEBIAN_IMAGE)
+            print(f"Could not prepare the Debian image ({error}). Using CPU fallback.", file=sys.stderr)
+
         server.app_root = root
         server.assets = assets
         print(f"Local chat is running at {url}\nPress Ctrl+C to stop.", flush=True)
