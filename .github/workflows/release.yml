@@ -1,0 +1,47 @@
+name: Publish Your Intelligence ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Build and verify ZIP
+        run: python3 scripts/package-release.py
+      - name: Smoke-test the extracted Linux launcher
+        shell: bash
+        run: |
+          check_dir="$RUNNER_TEMP/your-intelligence-check"
+          unzip -q dist/your-intelligence.zip -d "$check_dir"
+          "$check_dir/your-intelligence/launchers/Linux-x64" --no-browser --port 8765 &
+          launcher_pid=$!
+          trap 'kill "$launcher_pid" 2>/dev/null || true' EXIT
+          curl --retry 5 --retry-connrefused --retry-delay 1 -fsS \
+            http://127.0.0.1:8765/ -o "$check_dir/index.html"
+          grep -Fq 'Local chat' "$check_dir/index.html"
+          grep -Fq '<title>Your Intelligence</title>' "$check_dir/index.html"
+          curl -fsSI http://127.0.0.1:8765/runtime/sdk/unkernel.wasm \
+            | grep -iq '^content-type: application/wasm'
+      - name: Publish release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" dist/your-intelligence.zip \
+            --verify-tag --generate-notes --title "Your Intelligence $RELEASE_TAG" \
+            --notes 'Download **your-intelligence.zip**, extract it, and run the file for your computer in `launchers/`. The chat opens in your browser. Click **Load model** to download the 229 MB model on first use. See `README.md` in the ZIP for platform instructions.'

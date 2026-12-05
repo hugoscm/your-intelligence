@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eaf1f6">
+  <title>Your Intelligence</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header><span class="brand-mark" aria-hidden="true">›_</span> Your Intelligence</header>
+  <main>
+    <h1>Local chat</h1>
+    <p class="intro">Run a small language model in your browser. Your conversation stays on this device.</p>
+    <section class="panel" aria-label="Local text chat">
+      <div class="model-bar">
+        <div><h2>LFM2.5–350M</h2><p class="meta">Liquid AI <span>·</span> Q4_K_M <span>·</span> <span id="backend">Auto</span></p></div>
+        <div class="actions">
+          <button type="button" class="secondary" id="local">Open model file</button>
+          <input type="file" id="file" accept=".gguf" hidden>
+          <button type="button" id="load">Load model</button>
+        </div>
+      </div>
+      <p class="status" id="status" role="status">First download is 229 MB. You can also open the matching GGUF file.</p>
+      <div class="history" id="history" role="log" aria-label="Conversation" aria-live="polite">
+        <p id="empty">Your messages will appear here.</p>
+      </div>
+      <form id="composer">
+        <label for="draft">Message</label>
+        <textarea id="draft" rows="2" placeholder="Type a message…" disabled></textarea>
+        <div class="composer-actions">
+          <button type="button" id="clear" class="secondary" disabled>Clear chat</button>
+          <button type="submit" id="send" disabled>Send</button>
+          <button type="button" id="stop" hidden>Stop</button>
+        </div>
+      </form>
+    </section>
+  </main>
+  <footer><span>Your Intelligence</span><a href="./LICENSE" download>MIT license</a></footer>
+</body>
+</html>
