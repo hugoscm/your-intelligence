@@ -1,15 +1,15 @@
 import { acquireModel } from './model.js';
+import { reply } from './inference.js';
 
 const byId = id => document.getElementById(id);
 const draft = byId('draft');
 const history = byId('history');
 const turns = [];
-let weights, worker, download, pending, timeout;
-let backend = 'GPU';
+let weights, download, pending;
 
 const supported = window.isSecureContext && typeof Worker === 'function'
-  && typeof globalThis.WebAssembly?.Suspending === 'function'
-  && typeof globalThis.WebAssembly?.promising === 'function';
+  && typeof WebAssembly === 'object' && typeof navigator.storage?.getDirectory === 'function'
+  && typeof navigator.locks?.request === 'function';
 
 function status(message, error = false) {
   byId('status').textContent = message;
@@ -65,90 +65,47 @@ function append(role, content) {
   return turn;
 }
 
-function discardWorker() {
-  worker?.terminate();
-  worker = undefined;
-  byId('backend').textContent = 'Auto';
-}
-
-function finish(error, stopped = false) {
-  clearTimeout(timeout);
-  if (!pending) return;
-  if (error || stopped) {
-    discardWorker();
-    draft.value = pending.content;
-    pending.element.remove();
-    byId('empty').hidden = turns.length > 0;
-    status(error || 'Reply stopped.', Boolean(error));
-  } else {
-    status('Model ready.');
-  }
-  pending = undefined;
+async function runTurn(content) {
+  const controller = new AbortController();
+  pending = controller;
+  const element = append('user', content);
+  draft.value = '';
   controls();
-  draft.focus();
-}
-
-function handleFailure(message, requestError = false) {
-  clearTimeout(timeout);
-  if (!requestError && backend === 'GPU') {
-    discardWorker();
-    backend = 'CPU';
-    status('GPU unavailable. Retrying on CPU…');
-    runTurn();
-    return;
-  }
-  finish(message);
-}
-
-function runTurn() {
-  const content = pending.content;
   try {
-    const starting = !worker;
-    worker ??= new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-    const current = worker;
-    worker.onerror = event => {
-      if (worker === current) handleFailure(event.message || 'The browser could not run the inference worker.');
-    };
-    worker.onmessageerror = () => {
-      if (worker === current) handleFailure('Could not read the inference result.');
-    };
-    worker.onmessage = ({ data }) => {
-      if (worker !== current || !pending) return;
-      if (data.status) {
-        status(data.status);
-        if (data.generating) {
-          clearTimeout(timeout);
-          timeout = setTimeout(() => handleFailure('Local generation timed out.'), 600000);
-        }
-        return;
-      }
-      if (data.error) { handleFailure(data.error, data.requestError); return; }
-      byId('backend').textContent = data.backend;
-      append('assistant', data.answer);
-      turns.push({ role: 'user', content }, { role: 'assistant', content: data.answer });
-      finish();
-    };
-    timeout = setTimeout(() => handleFailure('The inference worker timed out.'), 180000);
-    worker.postMessage({ backend, messages: [...turns, { role: 'user', content }], weights: starting ? weights : undefined });
-  } catch (error) { handleFailure(error.message); }
+    const user = { role: 'user', content };
+    const { answer, backend } = await reply(weights, [...turns, user], status, controller.signal);
+    byId('backend').textContent = backend;
+    append('assistant', answer);
+    turns.push(user, { role: 'assistant', content: answer });
+    status('Model ready.');
+  } catch (error) {
+    draft.value = content;
+    element.remove();
+    byId('empty').hidden = turns.length > 0;
+    if (controller.signal.aborted) status('Reply stopped.');
+    else status(error.message, true);
+  } finally {
+    pending = undefined;
+    controls();
+    draft.focus();
+  }
 }
 
 byId('composer').addEventListener('submit', event => {
   event.preventDefault();
   const content = draft.value.trim();
   if (!content || !weights || pending || download) return;
-  pending = { content, element: append('user', content) };
-  draft.value = '';
-  controls();
-  status('Starting reply…');
-  runTurn();
+  runTurn(content);
 });
 
 byId('stop').onclick = () => {
   if (download) {
     download.abort();
     status('Model loading stopped.');
-  } else { finish(null, true); }
+  } else if (pending) {
+    status('Stopping reply…');
+    pending.abort();
+  }
 };
 byId('load').onclick = () => load();
 byId('local').onclick = () => byId('file').click();
@@ -172,6 +129,6 @@ draft.onkeydown = event => {
   }
 };
 if (!supported) status(window.isSecureContext
-  ? 'This browser needs WebAssembly JSPI to run the model. Try a current version of Chrome, Edge, Firefox or Safari with JSPI support.'
+  ? 'Use a browser with WebAssembly, module workers, private file storage (OPFS) and Web Locks.'
   : 'Open this page over HTTPS or localhost to load the model.', true);
 controls();

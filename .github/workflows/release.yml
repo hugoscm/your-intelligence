@@ -20,7 +20,7 @@ jobs:
         with:
           go-version: '1.27.4'
           cache: false
-      - name: Download the GPU guest image and build the ZIP
+      - name: Build the standalone ZIP
         run: python3 scripts/package-release.py
       - name: Smoke-test the extracted Linux launcher
         shell: bash
@@ -34,9 +34,13 @@ jobs:
             http://127.0.0.1:8765/ -o "$check_dir/index.html"
           grep -Fq 'Local chat' "$check_dir/index.html"
           grep -Fq '<title>Your Intelligence</title>' "$check_dir/index.html"
-          curl -fsSI http://127.0.0.1:8765/runtime/sdk/unkernel.wasm \
-            | grep -iq '^content-type: application/wasm'
-          curl -fsSI http://127.0.0.1:8765/runtime/vk-debian.erofs >/dev/null
+          while read -r asset; do
+            curl -fsSI "http://127.0.0.1:8765/$asset" > "$check_dir/headers"
+            case "$asset" in
+              *.wasm) grep -iq '^content-type: application/wasm' "$check_dir/headers" ;;
+              *.js) grep -iq '^content-type: text/javascript' "$check_dir/headers" ;;
+            esac
+          done < "$check_dir/your-intelligence/launcher/assets.txt"
       - name: Publish release
         if: github.event_name == 'push'
         env:

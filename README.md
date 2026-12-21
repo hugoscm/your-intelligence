@@ -1,6 +1,6 @@
 # Your Intelligence
 
-Chat with a small AI on your own computer. You type a message, and your browser runs a [tiny model](https://docs.liquid.ai/lfm/models/lfm2-350m) (229 MB) to write a reply. 
+Version 0.2.0 runs [LFM2.5–350M](https://docs.liquid.ai/lfm/models/lfm2-350m) (229 MB) in your browser with the [QVAC SDK](https://docs.qvac.tether.io/sdk/browser).
 
 Your messages and replies are private and stay in your tab, browser and device.
 
@@ -22,11 +22,11 @@ python3 start.py
 
 On Windows, run `py -3 start.py`. The launcher uses Python's standard library, so there are no packages to install.
 
-On first startup, Python downloads and verifies the 78 MB Debian image used for GPU acceleration. It saves the image in `runtime/` and reuses it on later runs. If the download fails, the app opens with CPU fallback.
+The repository includes the browser runtime. You can start the app offline and use **Open model file** if you already have the matching weights.
 
 ### Run the release ZIP
 
-**[Download Your Intelligence](https://github.com/hugoscm/your-intelligence/releases/latest/download/your-intelligence.zip)** from the **Assets** section of the latest GitHub release. The ZIP already includes the Debian image. The public release works without a GitHub account, Git, or Python.
+**[Download Your Intelligence](https://github.com/hugoscm/your-intelligence/releases/latest/download/your-intelligence.zip)** from the **Assets** section of the latest GitHub release. The ZIP includes the browser runtime and six launchers. The public release works without a GitHub account, Git, or Python.
 
 1. **Extract the whole ZIP.** Keep the `launchers` folder next to `index.html`.
 2. **Run the launcher for your computer.**
@@ -64,29 +64,21 @@ flowchart TD
     HuggingFace["Hugging Face"] -->|Downloads weights when needed| Model
 
     subgraph Browser["Inside your browser"]
-        Chat["Chat tab"] -->|Message and chat history| Worker["Browser worker"]
+        Chat["Chat tab"] -->|Message and chat history| Worker["QVAC SDK worker"]
         Model["Load and verify model weights"] -->|Verified weights| Worker
-        Worker <-->|Local inference| Fabric["QVAC Fabric in an Unkernel VM"]
+        Worker <-->|Local inference| Fabric["QVAC Fabric WebAssembly · WebGPU or CPU"]
         Worker -->|Reply| Chat
     end
 ```
 
-The model loader can reuse cached weights or verify a GGUF file you open. The worker tries hardware GPU acceleration through WebGPU and falls back to the CPU if needed.
+Before loading a file from Hugging Face, the browser cache or disk, the app verifies its size and SHA-256 checksum. On your first message, it mounts the verified file in the QVAC worker and loads it with `llamacpp-completion`. The app sends the conversation to that worker on each turn and shows the backend reported by the SDK after the reply.
 
 ## Compatibility
 
-Tested with the extracted release ZIP on an Apple silicon Mac running macOS 27.2.1. Each browser downloaded and verified the model and generated a local chat reply.
+- Open the launcher's local address or use HTTPS. The browser needs WebAssembly, module workers, the Origin Private File System (OPFS) and Web Locks.
+- GPU acceleration requires WebGPU with `shader-f16`. QVAC falls back to CPU when no compatible adapter is available. If the worker fails during a GPU reply, the app retries the same conversation once on CPU.
 
-| Browser | Tested version | Backend verified |
-| --- | --- | --- |
-| Google Chrome | 158.0.8127.108 | GPU with default settings. CPU fallback also worked with WebGPU disabled. |
-| Mozilla Firefox | 160.0.1 | GPU in a regular browser window. |
-| Safari | 27.2 | CPU fallback. The inference worker could not obtain a usable hardware WebGPU adapter on this Mac. |
-
-- The app must run from the launcher's local address or an HTTPS site. 
-- Your browser needs Web Workers and WebAssembly JavaScript Promise Integration (JSPI), including `WebAssembly.Suspending` and `WebAssembly.promising`. 
-- A usable hardware WebGPU adapter is required for GPU acceleration. 
-- The app can fall back to CPU when GPU startup fails.
+Tested in Chrome 159.0.8154.108 on Apple silicon running macOS 27.2.1. The SDK reported GPU with WebGPU enabled and CPU with WebGPU disabled.
 
 ## If you get stuck
 
@@ -94,25 +86,29 @@ Tested with the extracted release ZIP on an Apple silicon Mac running macOS 27.2
 | --- | --- |
 | The browser can’t reach the page | Check that the launcher is still running, then open the address printed in the terminal. |
 | The launcher says the port is in use | Run the same command with `--port 8001` at the end and open the new address. |
-| **Load model** is disabled and the page mentions HTTPS or JSPI | Open the address printed by the launcher in a browser with WebAssembly JSPI. See [Compatibility](#compatibility). |
+| **Load model** is disabled | Open the address printed by the launcher in a current browser with site storage enabled. See [Compatibility](#compatibility). |
 | The model download fails | Download [LFM2.5-350M-Q4_K_M.gguf](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/657e078c94084481950a2d555a941481f715536b/LFM2.5-350M-Q4_K_M.gguf), then click **Open model file** and choose that file. Keep it if you want to open it again after reloading. |
 | The status says **Retrying on CPU** | Wait for the reply. The app tried your graphics chip (GPU) and switched to your main processor (CPU) automatically. |
+
+## Rebuild the runtime
+
+The checked-in files under `runtime/qvac/` let both launchers work without Node.js. To update the SDK bundle and notices, use Node.js 24.9+ with npm 10.9+ and run these commands from the project root.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+python3 start.py
+```
+
+Vite builds the SDK and its worker as ES modules. Use the production bundle for testing because Vite's development server can move the SDK away from its worker. If an SDK upgrade changes the output filenames, update `launcher/assets.txt` for both launchers.
+
+To build `dist/your-intelligence.zip` from the repository, install Go 1.27 and run `python3 scripts/package-release.py`.
 
 ## Source and licenses
 
 - **App.** Your Intelligence’s own code is licensed under MIT. [MIT license](LICENSE)
 - **Model.** The app downloads Liquid AI’s LFM2.5–350M Q4_K_M weights separately. The weights use the LFM Open License v1.0. [Model weights](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/blob/657e078c94084481950a2d555a941481f715536b/LFM2.5-350M-Q4_K_M.gguf) · [Model license](licenses/LFM-license.txt)
-- **Bundled runtime.** The ZIP includes the software that runs the model in your browser and its third-party license notices. [Bundled notices](licenses/)
-
-
-**Runtime sources and third-party licenses**
-
-- **QVAC Fabric** runs inference on the CPU or GPU. Both inference servers are MIT-licensed. [CPU server source](https://github.com/tetherto/qvac-fabric-llm.cpp/tree/9bc53fb4203230f13fa240012c955cde5f33ff15) · [GPU server source](https://github.com/tetherto/qvac-fabric-llm.cpp/tree/v12032.2.0) · [MIT license](licenses/fabric-engine.txt)
-  - The CPU server includes musl and GCC runtime components. The GCC components use GPLv3 with the GCC Runtime Library Exception. [musl notice](licenses/musl/COPYRIGHT) · [GPLv3](licenses/gcc/COPYING3) · [GCC exception](licenses/gcc/COPYING.RUNTIME)
-  - The GPU server includes the QVAC ARM64 module 0.34.0 under Apache 2.0. [Published package](https://www.npmjs.com/package/@qvac/fabric-linux-arm64/v/0.34.0) · [Apache 2.0 license](licenses/fabric-module/LICENSE) · [Module notices](licenses/fabric-module/NOTICE)
-  - The GPU bundle also includes the Vulkan loader and other libraries. [Vulkan loader notices](licenses/vulkan-loader.txt) · [Library notices](licenses/fabric-vendors/)
-- **Unkernel** provides the browser SDK and the virtual machine. The SDK uses MIT. The kernel bundle includes Linux, BusyBox, and other software under their respective licenses. [Source and build scripts](https://github.com/pithings/unkernel/tree/v0.2.0-261128-df6d726) · [SDK license](licenses/unkernel/LICENSE-MIT) · [Kernel GPL terms](licenses/unkernel/LICENSE) · [Third-party notices](licenses/unkernel/THIRD-PARTY.md)
-- **Debian** provides the Linux guest image for the GPU server. Its packages retain their upstream licenses. [Image build recipe](https://github.com/pithings/unkernel/tree/v0.2.0-261128-df6d726/guest/distro/debian) · [Debian source archive](https://snapshot.debian.org/) · [Bundled Debian notices](licenses/debian/)
-
+- **QVAC SDK.** The app bundles [@qvac/sdk 0.27.0](https://www.npmjs.com/package/@qvac/sdk/v/0.27.0) and [@qvac/llm-llamacpp 0.79.0](https://www.npmjs.com/package/@qvac/llm-llamacpp/v/0.79.0) under Apache 2.0. [License and notices](licenses/qvac/) · [JavaScript dependencies](licenses/qvac/dependencies.md)
+- **WebAssembly.** The addon's [build manifest](licenses/qvac/build-manifest.json) identifies the Fabric 12429.2.0 sources and checksums for both engines. [Third-party licenses](licenses/qvac/web/)
 
 [![Built with QVAC](https://raw.githubusercontent.com/tetherto/qvac/refs/heads/main/docs/branding/qvac-banner-dark-stars.svg)](https://github.com/tetherto/qvac)

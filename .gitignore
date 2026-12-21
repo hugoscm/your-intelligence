@@ -1,7 +1,9 @@
 .DS_Store
-.runtime/
 dist/
-/runtime/vk-debian.erofs
-/runtime/.vk-debian-*/
-
+node_modules/
 __pycache__/
+
+# Ignore local files left by earlier releases.
+.runtime/
+/runtime/*.erofs
+/runtime/.*-*/
